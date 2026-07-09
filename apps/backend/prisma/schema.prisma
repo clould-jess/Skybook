@@ -1,0 +1,165 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  TRAVELER
+  AGENCY
+  AIRLINE_STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CabinClass {
+  ECONOMY
+  PREMIUM_ECONOMY
+  BUSINESS
+  FIRST_CLASS
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum FlightStatus {
+  SCHEDULED
+  DELAYED
+  CANCELLED
+  DEPARTED
+  ARRIVED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id        String     @id @default(uuid())
+  name      String
+  email     String     @unique
+  password  String
+  phone     String?
+  role      UserRole   @default(TRAVELER)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  bookings  Booking[]
+}
+
+model Airline {
+  id      String   @id @default(uuid())
+  name    String
+  logo    String?
+  country String
+  status  String   @default("ACTIVE") // ACTIVE, INACTIVE
+  flights Flight[]
+}
+
+model Airport {
+  id               String   @id @default(uuid())
+  code             String   @unique // e.g. JFK, LAX
+  name             String
+  city             String
+  country          String
+  timeZone         String
+  departingFlights Flight[] @relation("DepartingFlights")
+  arrivingFlights  Flight[] @relation("ArrivingFlights")
+}
+
+model Flight {
+  id                  String       @id @default(uuid())
+  airlineId           String
+  airline             Airline      @relation(fields: [airlineId], references: [id], onDelete: Cascade)
+  flightNumber        String
+  departureAirportId  String
+  departureAirport    Airport      @relation("DepartingFlights", fields: [departureAirportId], references: [id], onDelete: Cascade)
+  arrivalAirportId    String
+  arrivalAirport      Airport      @relation("ArrivingFlights", fields: [arrivalAirportId], references: [id], onDelete: Cascade)
+  departureTime       DateTime
+  arrivalTime         DateTime
+  aircraft            String
+  status              FlightStatus @default(SCHEDULED)
+  priceEconomy        Float
+  pricePremiumEconomy Float?
+  priceBusiness       Float?
+  priceFirstClass     Float?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  seats               Seat[]
+  bookings            Booking[]
+}
+
+model Seat {
+  id           String     @id @default(uuid())
+  flightId     String
+  flight       Flight     @relation(fields: [flightId], references: [id], onDelete: Cascade)
+  seatNumber   String     // e.g. 12A
+  cabinClass   CabinClass
+  availability Boolean    @default(true)
+  passenger    Passenger?
+}
+
+model Booking {
+  id               String        @id @default(uuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flightId         String
+  flight           Flight        @relation(fields: [flightId], references: [id], onDelete: Cascade)
+  bookingReference String        @unique // e.g. SKY-2026-4F8KQX
+  status           BookingStatus @default(PENDING)
+  bookingDate      DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  passengers       Passenger[]
+  payments         Payment[]
+  tickets          Ticket[]
+}
+
+model Passenger {
+  id             String   @id @default(uuid())
+  bookingId      String
+  booking        Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  fullName       String
+  passportNumber String
+  nationality    String
+  seatId         String?  @unique
+  seat           Seat?    @relation(fields: [seatId], references: [id], onDelete: SetNull)
+  ticket         Ticket?
+}
+
+model Payment {
+  id                     String        @id @default(uuid())
+  bookingId              String
+  booking                Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount                 Float
+  currency               String        @default("USD")
+  paymentMethod          String        // CREDIT_CARD, PAYPAL, etc.
+  status                 PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+}
+
+model Ticket {
+  id          String    @id @default(uuid())
+  bookingId   String
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  passengerId String    @unique
+  passenger   Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+  qrCode      String
+  pdfPath     String?
+  issueDate   DateTime  @default(now())
+}
